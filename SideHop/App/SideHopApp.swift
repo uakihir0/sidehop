@@ -25,13 +25,13 @@ struct MenuContent: View {
         }.disabled(!model.remote)
         Button { model.toggle() } label: {
             Label(model.name + (model.remote ? "  ✓" : ""), systemImage: "iphone")
-        }.disabled(!model.capture || model.remote)
+        }.disabled(!model.ready || !model.capture || model.remote)
         Text(model.status)
         if let message = model.message { Text(message) }
         if model.ready && !model.capture { Text("入力権限と保護入力を確認してください") }
         Divider()
         Button("切り替え    " + model.settings.toggle.label) { model.toggle() }
-            .disabled(!model.capture && !model.remote)
+            .disabled((!model.ready || !model.capture) && !model.remote)
         Button(model.settings.peer == nil ? "デバイスを追加…" : "接続と権限…") { model.showWelcome() }
         SettingsLink { Text("設定…") }.keyboardShortcut(",")
         Divider()

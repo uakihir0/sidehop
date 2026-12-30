@@ -40,10 +40,11 @@ struct Hotkey: Codable, Equatable {
         49: "Space", 53: "Esc", 36: "Return", 4: "H", 35: "P", 38: "J", 40: "K",
         96: "F5", 97: "F6", 98: "F7", 100: "F8", 101: "F9", 109: "F10"
     ]
-    var label: String {
+    var modifierLabel: String {
         [("⌃",1), ("⌥",4), ("⇧",2), ("⌘",8)]
-            .filter { modifiers & UInt8($0.1) != 0 }.map(\.0).joined() + (Self.names[code] ?? "—")
+            .filter { modifiers & UInt8($0.1) != 0 }.map(\.0).joined()
     }
+    var label: String { modifierLabel + (Self.names[code] ?? "—") }
 }
 
 struct Preferences: Codable, Equatable {
@@ -117,14 +118,22 @@ enum Input {
     private var buttons: Set<Int> = []
     private var modifiers = KeyboardModifiers()
     private var swallowed: Set<UInt16> = []
+    private var swallowedButtons: Set<Int> = []
     private var waiting = false
     private var keyboard = KeyboardReport.zero
     private var pointer = PointerTransform()
-    var idle: Bool { keys.isEmpty && buttons.isEmpty && modifiers.isEmpty && swallowed.isEmpty }
+    var idle: Bool { keys.isEmpty && buttons.isEmpty && modifiers.isEmpty && swallowed.isEmpty && swallowedButtons.isEmpty }
 
     init(_ coordinator: SwitchCoordinator) { self.coordinator = coordinator }
 
-    func reset() {
+    func reset(leavingRemote: Bool = false) {
+        if leavingRemote {
+            // Do not leak repeats or orphaned releases into a Mac application.
+            swallowed.formUnion(keys)
+            swallowedButtons.formUnion(buttons)
+            keys.removeAll()
+            buttons.removeAll()
+        }
         waiting = false
         keyboard = .zero
         pointer = PointerTransform()
@@ -135,6 +144,7 @@ enum Input {
         keys.removeAll()
         buttons.removeAll()
         swallowed.removeAll()
+        swallowedButtons.removeAll()
         modifiers = []
     }
 
@@ -193,6 +203,10 @@ enum Input {
                 syncModifiers(active)
             }
         case let .button(index, down):
+            if swallowedButtons.contains(index) {
+                if !down { swallowedButtons.remove(index) }
+                return true
+            }
             if down { buttons.insert(index) } else { buttons.remove(index) }
             if remote && (0..<3).contains(index) {
                 syncModifiers(flags)

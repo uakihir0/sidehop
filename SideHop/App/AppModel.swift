@@ -37,7 +37,7 @@ final class AppModel: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var login = SMAppService.mainApp.status
 
     var name: String { settings.name.isEmpty ? "iPhone" : settings.name }
-    var bluetoothAllowed: Bool { CBManager.authorization == .allowedAlways }
+    @Published private(set) var bluetoothAllowed = CBManager.authorization == .allowedAlways
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UserDefaults.standard.register(defaults: [HIDSettings.forceServiceChangedKey: true])
@@ -96,7 +96,9 @@ final class AppModel: NSObject, NSApplicationDelegate, ObservableObject {
         if accessible != ax { accessible = ax }
         if monitoring != input { monitoring = input }
         let secure = IsSecureEventInputEnabled()
-        let shouldRun = ready && ax && input && !secure && !locked && !sleeping
+        let bluetooth = CBManager.authorization == .allowedAlways
+        if bluetoothAllowed != bluetooth { bluetoothAllowed = bluetooth }
+        let shouldRun = ax && input && !secure && !locked && !sleeping
         if !shouldRun || !tap.active {
             if coordinator.mode != .local {
                 coordinator.local(secure ? "保護入力のためMacに戻りました" : "入力監視が停止しました")
@@ -114,11 +116,11 @@ final class AppModel: NSObject, NSApplicationDelegate, ObservableObject {
 
     func refreshConnection() {
         let p = ble.peripheral
-        if ble.readyPeer != nil { ble.stopAdvertising() }
+        if ble.readyPeer != nil && (p.isAdvertising || ble.scanner.isScanning) { ble.stopAdvertising() }
         advertising = p.isAdvertising
         candidates = ble.pairing ? ble.candidates.sorted { $0.uuidString < $1.uuidString } : []
-        ready = ble.readyPeer != nil
         coordinator.connectionChanged()
+        ready = coordinator.peer != nil
         checkSafety()
         if ready { status = "Bluetooth 接続済み" }
         else if p.state == .unauthorized || CBManager.authorization == .denied { status = "Bluetoothの許可が必要" }
@@ -163,10 +165,14 @@ final class AppModel: NSObject, NSApplicationDelegate, ObservableObject {
 
     private func routeChanged(_ reason: String?) {
         let wasRemote = remote
-        router.reset()
+        router.reset(leavingRemote: wasRemote && !coordinator.remote)
         tap.setCursorHidden(coordinator.remote && settings.hideCursor)
         remote = coordinator.remote
         message = reason
+        if coordinator.peer == nil && ready {
+            ready = false
+            status = "送信できません。再接続してください"
+        }
         guard remote != wasRemote, settings.hud, reason == nil || settings.notify else { return }
         let destination = remote ? name : "Mac"
         DispatchQueue.main.async { [weak self, remote] in
@@ -177,7 +183,9 @@ final class AppModel: NSObject, NSApplicationDelegate, ObservableObject {
 
     func showWelcome() {
         if welcome == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: WelcomeView(model: self)))
+            let controller = NSHostingController(rootView: WelcomeView(model: self))
+            controller.sizingOptions = [.preferredContentSize, .minSize]
+            let window = NSWindow(contentViewController: controller)
             window.title = "SideHop"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false

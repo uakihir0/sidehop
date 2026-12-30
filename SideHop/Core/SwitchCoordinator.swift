@@ -90,6 +90,10 @@ final class SwitchCoordinator {
             changed("接続・権限を確認し、キーとボタンを離してください")
             return
         }
+        guard blockedSince == nil else {
+            changed("Bluetoothの送信再開を待っています")
+            return
+        }
         mode = .preparing(peer)
         resetQueue()
     }
@@ -146,6 +150,9 @@ final class SwitchCoordinator {
             case .accepted: queue.pop()
             case .backpressure:
                 blockedSince = ProcessInfo.processInfo.systemUptime
+                DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(250)) { [weak self] in
+                    self?.checkTimeout()
+                }
                 return
             case .unavailable:
                 self.peer = nil

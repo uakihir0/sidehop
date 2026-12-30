@@ -86,3 +86,21 @@ import Testing
         #expect(Preferences.load(defaults).validShortcuts)
     }
 }
+
+extension RouterTests {
+    @Test func heldKeysCannotRepeatAcrossReturn() {
+        let c = t.coordinator()
+        let r = InputRouter(c)
+        c.toggle()
+        c.drain(c.generation)
+        #expect(r.consume(.key(1, down: true), flags: []))
+        #expect(r.consume(.button(0, down: true), flags: []))
+        c.local()
+        r.reset(leavingRemote: true)
+        #expect(r.consume(.key(1, down: true, repeated: true), flags: []))
+        #expect(r.consume(.key(1, down: false), flags: []))
+        #expect(r.consume(.button(0, down: false), flags: []))
+        #expect(r.idle)
+        #expect(!r.consume(.key(1, down: true), flags: []))
+    }
+}

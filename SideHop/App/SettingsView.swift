@@ -104,7 +104,7 @@ private struct ShortcutEditor: View {
         LabeledContent(label) {
             Picker("修飾キー", selection: key.modifiers) {
                 ForEach([5, 3, 6, 9, 10, 12, 7, 13, 14, 11, 15] as [UInt8], id: \.self) { mask in
-                    Text(Hotkey(code: 49, modifiers: mask).label.replacingOccurrences(of: "Space", with: "")).tag(mask)
+                    Text(Hotkey(code: 49, modifiers: mask).modifierLabel).tag(mask)
                 }
             }.labelsHidden().frame(width: 104)
             Picker("キー", selection: key.code) {

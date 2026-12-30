@@ -8,7 +8,7 @@ struct Subscriptions {
 
     var eligible: Set<UUID> {
         let required: Set<UInt8> = [ReportID.mouse.rawValue, ReportID.keyboard.rawValue]
-        return Set(ids.keys.filter { required.isSubset(of: ids[$0]!) }).subtracting(suspended)
+        return Set(ids.compactMap { required.isSubset(of: $1) ? $0 : nil }).subtracting(suspended)
     }
 }
 
