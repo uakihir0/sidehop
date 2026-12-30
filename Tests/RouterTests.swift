@@ -104,3 +104,34 @@ extension RouterTests {
         #expect(!r.consume(.key(1, down: true), flags: []))
     }
 }
+
+extension RouterTests {
+    @Test func oneHundredHotkeyCycles() {
+        let c = t.coordinator()
+        let r = InputRouter(c)
+        c.canCapture = { [weak r] in r?.idle == true }
+        c.changed = { [weak r] _ in r?.reset() }
+        let flags: KeyboardModifiers = [.leftCtrl, .leftAlt]
+        func chord() {
+            _ = r.consume(.flags, flags: .leftCtrl)
+            _ = r.consume(.flags, flags: flags)
+            _ = r.consume(.key(49, down: true), flags: flags)
+            _ = r.consume(.key(49, down: true, repeated: true), flags: flags)
+            _ = r.consume(.key(49, down: false), flags: flags)
+            _ = r.consume(.flags, flags: .leftAlt)
+            _ = r.consume(.flags, flags: [])
+            c.drain(c.generation)
+        }
+        for _ in 0..<100 {
+            chord()
+            #expect(c.remote)
+            #expect(r.consume(.key(0, down: true), flags: []))
+            #expect(r.consume(.key(0, down: false), flags: []))
+            c.drain(c.generation)
+            chord()
+            #expect(c.mode == .local && r.idle)
+        }
+        #expect(t.received.filter { !Report.releases.contains($0) } ==
+                Array(repeating: Report.keyboard(KeyboardReport(keys: [.a])), count: 100))
+    }
+}

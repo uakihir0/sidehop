@@ -101,3 +101,49 @@ import Testing
         #expect(c.mode == .local)
     }
 }
+
+extension CoordinatorTests {
+    @Test func retryPreservesEdgesAndOrder() {
+        let t = MockHIDTransport()
+        let c = t.coordinator()
+        c.toggle()
+        c.drain(c.generation)
+        t.received.removeAll()
+        let ordered: [Report] = [
+            .mouse(MouseReport(buttons: .left)), key,
+            .mouse(MouseReport(buttons: .left, dX: 1)),
+            .keyboard(.zero), .mouse(.zero)
+        ]
+        t.result = .backpressure
+        for report in ordered { c.submit(report) }
+        c.drain(c.generation)
+        #expect(t.received.isEmpty)
+        t.result = .accepted
+        c.writable()
+        c.drain(c.generation)
+        #expect(t.received == ordered)
+    }
+
+    @Test func lostPermissionWhileStarting() {
+        let t = MockHIDTransport()
+        let c = t.coordinator()
+        c.toggle()
+        c.canCapture = { false }
+        c.drain(c.generation)
+        #expect(c.mode == .local)
+    }
+
+    @Test func oldQueueCannotCrossPeers() {
+        let t = MockHIDTransport()
+        let c = t.coordinator()
+        c.toggle()
+        c.drain(c.generation)
+        c.submit(key)
+        t.readyPeer = UUID()
+        c.drain(c.generation)
+        c.drain(c.generation)
+        #expect(c.mode == .local)
+        #expect(!t.received.contains(key))
+        #expect(Array(t.received.suffix(2)) == Report.releases)
+    }
+}
