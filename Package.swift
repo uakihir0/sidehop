@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v14)],
     dependencies: [.package(path: "BTHIDKit")],
     targets: [
-        .target(name: "SideHopCore", dependencies: ["BTHIDKit"], path: "SideHop/Core"),
+        .target(name: "SideHopCore", dependencies: ["BTHIDKit"], path: "SideHop", sources: ["Core", "Platform"]),
         .testTarget(name: "SideHopTests", dependencies: ["SideHopCore"], path: "Tests")
     ]
 )
