@@ -124,9 +124,46 @@ enum Input {
     private var pointer = PointerTransform()
     var idle: Bool { keys.isEmpty && buttons.isEmpty && modifiers.isEmpty && swallowed.isEmpty && swallowedButtons.isEmpty }
 
-    init(_ coordinator: SwitchCoordinator) { self.coordinator = coordinator }
+    static let escapeDelay: Duration = .seconds(1)
+    var escapeHolding: (Bool) -> Void = { _ in }
+    private let holdDuration: Duration
+    private var hold: Task<Void, Never>?
+
+    init(_ coordinator: SwitchCoordinator, holdDuration: Duration = InputRouter.escapeDelay) {
+        self.coordinator = coordinator
+        self.holdDuration = holdDuration
+    }
+
+    // Delay a bare Escape until release so the return gesture never dismisses an iPhone dialog.
+    private func beginHold() {
+        let generation = coordinator.generation
+        hold = Task { [weak self, holdDuration] in
+            do { try await Task.sleep(for: holdDuration) } catch { return }
+            guard let self, !Task.isCancelled, coordinator.remote,
+                  coordinator.generation == generation else { return }
+            endHold()
+            coordinator.local()
+        }
+        escapeHolding(true)
+    }
+
+    private func endHold() {
+        guard let hold else { return }
+        hold.cancel()
+        self.hold = nil
+        escapeHolding(false)
+    }
+
+    private func forwardPendingEscape() {
+        guard hold != nil else { return }
+        endHold()
+        guard keyboard.keys.count < 6 else { return }
+        keyboard.keys.append(.escape)
+        coordinator.submit(.keyboard(keyboard))
+    }
 
     func reset(leavingRemote: Bool = false) {
+        endHold()
         if leavingRemote {
             // Do not leak repeats or orphaned releases into a Mac application.
             swallowed.formUnion(keys)
@@ -170,6 +207,13 @@ enum Input {
                 return true
             }
             if repeated { return remote }
+            if remote && code == 53 && down && flags.isEmpty && !keys.contains(code) {
+                keys.insert(code)
+                beginHold()
+                return true
+            }
+            if code == 53 && down && hold != nil { return true }
+            forwardPendingEscape()
             let chord = Hotkey(code: code, modifiers: flags.rawValue & 15 | flags.rawValue >> 4)
             if down && !keys.contains(code) && (chord == settings.emergency || chord == settings.toggle) {
                 swallowed.insert(code)
@@ -195,6 +239,7 @@ enum Input {
             coordinator.submit(.keyboard(keyboard))
 
         case .flags:
+            if !flags.isEmpty { forwardPendingEscape() }
             // Hold prospective shortcut modifiers until an actual key or mouse action uses them.
             let possible = settings.toggle.modifiers | settings.emergency.modifiers
             let deferred = KeyboardModifiers(rawValue: possible | possible << 4)
@@ -203,6 +248,7 @@ enum Input {
                 syncModifiers(active)
             }
         case let .button(index, down):
+            forwardPendingEscape()
             if swallowedButtons.contains(index) {
                 if !down { swallowedButtons.remove(index) }
                 return true

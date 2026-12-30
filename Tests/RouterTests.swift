@@ -135,3 +135,55 @@ extension RouterTests {
                 Array(repeating: Report.keyboard(KeyboardReport(keys: [.a])), count: 100))
     }
 }
+
+extension RouterTests {
+    @Test func holdingEscapeReturnsWithoutSendingEscape() async throws {
+        let c = t.coordinator()
+        let r = InputRouter(c, holdDuration: .milliseconds(20))
+        c.changed = { [weak r, weak c] _ in r?.reset(leavingRemote: c?.remote == false) }
+        c.toggle()
+        c.drain(c.generation)
+        t.received.removeAll()
+        t.result = .backpressure
+        #expect(r.consume(.key(53, down: true), flags: []))
+        #expect(r.consume(.key(53, down: true, repeated: true), flags: []))
+        #expect(r.consume(.motion(4, 0), flags: []))
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(!c.remote)
+        #expect(r.consume(.key(53, down: false), flags: []))
+        #expect(r.idle)
+        t.result = .accepted
+        c.writable()
+        c.drain(c.generation)
+        #expect(t.received == Report.releases)
+    }
+
+    @Test func tappingEscapeStillSendsExactlyOnePress() {
+        let c = t.coordinator()
+        let r = InputRouter(c)
+        c.toggle()
+        c.drain(c.generation)
+        t.received.removeAll()
+        #expect(r.consume(.key(53, down: true), flags: []))
+        c.drain(c.generation)
+        #expect(t.received.isEmpty)
+        #expect(r.consume(.key(53, down: false), flags: []))
+        c.drain(c.generation)
+        #expect(t.received == [.keyboard(KeyboardReport(keys: [.escape])), .keyboard(.zero)])
+        #expect(c.remote && r.idle)
+    }
+
+    @Test func previousEscapeHoldCannotEndNextSession() async throws {
+        let c = t.coordinator()
+        let r = InputRouter(c, holdDuration: .milliseconds(20))
+        c.toggle()
+        c.drain(c.generation)
+        _ = r.consume(.key(53, down: true), flags: [])
+        c.local()
+        r.captureStopped()
+        c.toggle()
+        c.drain(c.generation)
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(c.remote)
+    }
+}
