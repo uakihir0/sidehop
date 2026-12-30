@@ -63,11 +63,19 @@ struct SettingsView: View {
         }
 
         VStack(alignment: .leading, spacing: 8) {
-            Text("ショートカット").font(.headline).padding(.leading, 4)
+            HStack {
+                Text("ショートカット").font(.headline)
+                Spacer()
+                Button("復帰表示を試す") { model.previewReturn() }
+                    .buttonStyle(.glass).disabled(model.remote)
+            }.padding(.horizontal, 4)
             SettingGroup {
                 shortcutRow("入力先を切り替える", "arrow.left.arrow.right", $shortcuts.toggle)
                 Divider()
                 shortcutRow("Macに強制復帰", "escape", $shortcuts.emergency)
+                Divider()
+                Label("転送中は戻り方を常に表示します。Escを1秒長押しでも戻れます。", systemImage: "info.circle")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if shortcuts.toggle == shortcuts.emergency {
                     Text("異なるショートカットを選んでください。").foregroundStyle(.red)
                 } else if shortcuts.toggle != model.settings.toggle || shortcuts.emergency != model.settings.emergency {

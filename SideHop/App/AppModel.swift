@@ -12,6 +12,7 @@ final class AppModel: NSObject, NSApplicationDelegate, ObservableObject {
     private lazy var router = InputRouter(coordinator)
     private lazy var tap = MacEventTap(router)
     private let hud = SwitchHUD()
+    private let returnIndicator = ReturnIndicator()
     private var welcome: NSWindow?
     private var heartbeat: Timer?
     private var sleeping = false
@@ -46,6 +47,11 @@ final class AppModel: NSObject, NSApplicationDelegate, ObservableObject {
             guard let self else { return false }
             return tap.safe && permitted && !sleeping && !locked
         }
+        router.escapeHolding = { [weak self] holding in
+            self?.returnIndicator.setHolding(holding)
+        }
+        NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
         coordinator.changed = { [weak self] reason in self?.routeChanged(reason) }
         ble.peripheral.onChange = { [weak self] in self?.refreshConnection() }
         ble.peripheral.onWritable = { [weak self] in self?.coordinator.writable() }
@@ -163,6 +169,15 @@ final class AppModel: NSObject, NSApplicationDelegate, ObservableObject {
 
     func toggle() { coordinator.toggle() }
 
+    func previewReturn() {
+        guard !remote else { return }
+        returnIndicator.show(name: name, shortcut: settings.emergency, preview: true)
+    }
+
+    @objc private func screensChanged() {
+        if remote { returnIndicator.show(name: name, shortcut: settings.emergency) }
+    }
+
     private func routeChanged(_ reason: String?) {
         let wasRemote = remote
         router.reset(leavingRemote: wasRemote && !coordinator.remote)
@@ -173,7 +188,13 @@ final class AppModel: NSObject, NSApplicationDelegate, ObservableObject {
             ready = false
             status = "送信できません。再接続してください"
         }
-        guard remote != wasRemote, settings.hud, reason == nil || settings.notify else { return }
+        guard remote != wasRemote else { return }
+        if remote {
+            returnIndicator.show(name: name, shortcut: settings.emergency)
+        } else {
+            returnIndicator.hide()
+        }
+        guard settings.hud, reason == nil || settings.notify else { return }
         let destination = remote ? name : "Mac"
         DispatchQueue.main.async { [weak self, remote] in
             guard let self, self.remote == remote else { return }

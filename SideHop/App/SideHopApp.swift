@@ -27,6 +27,7 @@ struct MenuContent: View {
             Label(model.name + (model.remote ? "  ✓" : ""), systemImage: "iphone")
         }.disabled(!model.ready || !model.capture || model.remote)
         Text(model.status)
+        if model.remote { Text("Escを1秒長押しでMacに戻る") }
         if let message = model.message { Text(message) }
         if model.ready && !model.capture { Text("入力権限と保護入力を確認してください") }
         Divider()
@@ -73,6 +74,13 @@ struct WelcomeView: View {
                         Text("Macに強制復帰")
                         KeyCaps(shortcut: model.settings.emergency)
                     }.padding(.horizontal, 5)
+                    HStack {
+                        Label("Escを1秒長押しでMacに戻れます", systemImage: "arrow.uturn.backward.circle.fill")
+                            .font(.body.weight(.medium))
+                        Spacer()
+                        Button("復帰表示を試す") { model.previewReturn() }
+                            .buttonStyle(.glass).disabled(model.remote)
+                    }.padding(.horizontal, 5)
                     Label("転送先は選択した1台だけです。入力を記録せず、インターネットも使いません。", systemImage: "lock")
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 5)
@@ -86,7 +94,7 @@ struct WelcomeView: View {
                     .controlSize(.large).buttonStyle(.glassProminent)
             }.padding(.horizontal, 24).padding(.bottom, 19).padding(.top, 6)
         }
-        .frame(width: 554, height: 550)
+        .frame(width: 554, height: 574)
         .background { HopBackground() }
     }
 }
