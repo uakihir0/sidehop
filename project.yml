@@ -1,0 +1,39 @@
+name: SideHop
+options:
+  deploymentTarget:
+    macOS: "14.0"
+  developmentLanguage: ja
+packages:
+  BTHIDKit:
+    path: BTHIDKit
+targets:
+  SideHop:
+    type: application
+    platform: macOS
+    sources:
+      - SideHop
+      - path: LICENSE
+        buildPhase: resources
+      - path: THIRD_PARTY_NOTICES.md
+        buildPhase: resources
+    dependencies:
+      - package: BTHIDKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.sidehop.mac
+        MARKETING_VERSION: 0.1.0
+        CURRENT_PROJECT_VERSION: 1
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_LSUIElement: YES
+        INFOPLIST_KEY_CFBundleDisplayName: SideHop
+        INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription: 選択したiPhoneにキーボードとマウスの操作をBluetoothで送信します。
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: "-"
+        ENABLE_APP_SANDBOX: NO
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+schemes:
+  SideHop:
+    build:
+      targets:
+        SideHop: all
