@@ -42,6 +42,12 @@ struct MenuContent: View {
 struct WelcomeView: View {
     @ObservedObject var model: AppModel
     var body: some View {
+        ScrollView {
+            guide
+        }.frame(width: 520, height: 556)
+    }
+
+    private var guide: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 14) {
                 Image(systemName: "macbook.and.iphone").font(.system(size: 38)).foregroundStyle(.tint)

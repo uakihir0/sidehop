@@ -184,7 +184,6 @@ final class AppModel: NSObject, NSApplicationDelegate, ObservableObject {
     func showWelcome() {
         if welcome == nil {
             let controller = NSHostingController(rootView: WelcomeView(model: self))
-            controller.sizingOptions = [.preferredContentSize, .minSize]
             let window = NSWindow(contentViewController: controller)
             window.title = "SideHop"
             window.styleMask = [.titled, .closable]
