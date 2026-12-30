@@ -19,3 +19,11 @@ codesign --force --sign - --entitlements BTRemote/entitlements.plist .build/Deri
 ## 実機結果
 
 この Mac で上流の Low Energy モードと広告開始、購読端末 1 台を確認。ユーザーが iPhone でポインタ移動と文字入力の成功を確認したので、基本 2 種の入力に関して Go と判断した。検証後に上流アプリを終了。機種・iOS 詳細、修飾キー、JIS、クリック、スクロール、グローバルな Direct Input、再接続、スリープ、SideHop 自体の試験はこの結果に含まない。
+
+## SideHop での変更
+
+- main のルートにライセンスと上流 BTHIDKit を取り込んだ。上流の履歴は upstream/main から参照できる。旧 BTRemote UI、iOS ターゲット、機器名データベースは SideHop に含めていない。
+- Combo の広告名を SideHop に変更し、Classic 用 SDP を外した。Report Map、Report ID、初期レポート、暗号化要件、サービスと特性の順は維持した。HIDReports のキー定義を拡張した。
+- HIDPeripheral の inputIDs と notify で Report ごとの購読確認と CBCentral 一台宛ての通知を行う。購読時の初期通知も新規購読者に限定する。共通の read キャッシュは初期値のまま。既存 send と pendingBroadcast は SideHop の転送経路で使わない。Control Point の書き込みが届いた場合は Suspend を反映するが、上流の read 特性を残しておりホストからの書き込みは保証できない。
+- BTHIDKit の MainActor 制約に合わせ、イベント判定と通知処理を同一のシリアル実行環境に置いた。タップ内で送信せず最大 128 件のキューに入れ、メインキューで後から最大 16 件ずつ取り出す。混雑時は writable 通知を待ち、250 ms のタイムアウトでローカルへ戻す。モード変更と再接続で世代を更新する。MainActor 自体が混雑した場合の遅延は実測が必要。
+- SideHop はサンドボックス外の個人用ビルド。権限と Secure Input を確認し、CGEventTap を有効化する。操作先と押下状態はメモリ内のみ。再起動時の再接続はユーザー操作で開始する。
