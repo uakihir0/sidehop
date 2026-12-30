@@ -50,6 +50,25 @@ public final class HIDPeripheral: NSObject, ObservableObject {
 
     private var pendingBroadcast: (Data, CBMutableCharacteristic)?
 
+    public enum Delivery { case accepted, busy, unavailable }
+
+    /// Report characteristics share UUID 2A4D. Track the report reference as well.
+    public private(set) var inputIDs: [UUID: Set<UInt8>] = [:]
+    public private(set) var suspended: Set<UUID> = []
+    public var onChange: (() -> Void)?
+    public var onWritable: (() -> Void)?
+
+    /// Never puts live input in cachedReports or the legacy broadcast retry slot.
+    public func notify(_ data: Data, reportID: UInt8, to id: UUID) -> Delivery {
+        guard let manager = pManager, manager.state == .poweredOn, isHIDServiceAdded,
+              let central = centralObjects[id], inputIDs[id]?.contains(reportID) == true,
+              !suspended.contains(id), let char = charsByReport[HIDReport(reportID, .input)],
+              data.count <= central.maximumUpdateValueLength else { return .unavailable }
+        guard isReadyToSendNotification else { return .busy }
+        isReadyToSendNotification = manager.updateValue(data, for: char, onSubscribedCentrals: [central])
+        return isReadyToSendNotification ? .accepted : .busy
+    }
+
     public init(profile: any HIDProfile) {
         self.profile = profile
         advertisedName = UserDefaults.standard.string(forKey: HIDSettings.advertisedNameKey) ?? profile.identity.name
@@ -58,6 +77,7 @@ public final class HIDPeripheral: NSObject, ObservableObject {
     }
 
     public func start() {
+        lastError = nil
         isHIDServiceAllowed = true
         if pManager == nil {
             pManager = CBPeripheralManager(
@@ -88,6 +108,7 @@ public final class HIDPeripheral: NSObject, ObservableObject {
 
     private func _resetForRestart() {
         profile.disconnect()
+        pManager?.delegate = nil
         pManager?.stopAdvertising()
         pManager = nil
         isAdvertising = false
@@ -103,6 +124,8 @@ public final class HIDPeripheral: NSObject, ObservableObject {
         bootMouseInputChar = nil
         bootKeyboardInputChar = nil
         bootKeyboardOutputChar = nil
+        inputIDs.removeAll()
+        suspended.removeAll()
         charsByReport.removeAll()
         subscribedCentrals.removeAll()
         inactiveCentrals.removeAll()
@@ -328,7 +351,7 @@ public final class HIDPeripheral: NSObject, ObservableObject {
     }
 
     private func startAdvertisingNow() {
-        guard let pManager, !isAdvertising else { return }
+        guard isHIDServiceAllowed, let pManager, !isAdvertising else { return }
         pManager.startAdvertising([
             CBAdvertisementDataLocalNameKey: localName,
             // hidService stays first
@@ -411,20 +434,44 @@ public final class HIDPeripheral: NSObject, ObservableObject {
 
 extension HIDPeripheral: @preconcurrency CBPeripheralManagerDelegate {
     public func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
+        defer { onChange?() }
         state = peripheral.state
         _trace("CB state -> \(peripheral.state.rawValue)")
         if peripheral.state == .poweredOn, isHIDServiceAllowed, !isHIDServiceAdded {
             installServices()
         }
         if peripheral.state != .poweredOn {
+            // A power cycle invalidates the old GATT tree and every subscription.
             isAdvertising = false
+            inputIDs.removeAll()
+            suspended.removeAll()
+            subscribedCentrals.removeAll()
+            connectedCentrals.removeAll()
+            centralObjects.removeAll()
+            isHIDServiceAdded = false
+            batteryServiceObj = nil
+            deviceInfoServiceObj = nil
+            hidServiceObj = nil
+            serviceChangedObj = nil
+            serviceChangedArmed = false
+            charsByReport.removeAll()
+            pendingBroadcast = nil
+            isReadyToSendNotification = true
         }
     }
 
     public func peripheralManager(_ peripheral: CBPeripheralManager, didAdd service: CBService, error: Error?) {
+        guard peripheral.state == .poweredOn else { return }
+        defer { onChange?() }
         if let error {
             log.error("didAddService(\(service.uuid)) error: \(error.localizedDescription, privacy: .public)")
             lastError = error.localizedDescription
+            if service.uuid != serviceChangedObj?.uuid {
+                peripheral.removeAllServices()
+                batteryServiceObj = nil
+                isHIDServiceAdded = false
+            }
+            return
         }
         switch service.uuid {
         case GATT.batteryService:
@@ -444,6 +491,8 @@ extension HIDPeripheral: @preconcurrency CBPeripheralManagerDelegate {
     }
 
     public func peripheralManagerDidStartAdvertising(_ peripheral: CBPeripheralManager, error: Error?) {
+        defer { onChange?() }
+        guard isHIDServiceAllowed else { peripheral.stopAdvertising(); return }
         if let error {
             isAdvertising = false
             lastError = error.localizedDescription
@@ -460,6 +509,10 @@ extension HIDPeripheral: @preconcurrency CBPeripheralManagerDelegate {
         didSubscribeTo characteristic: CBCharacteristic
     ) {
         _trackInteraction(from: central)
+        defer { onChange?() }
+        if let report = report(forCharacteristic: characteristic), report.type == .input {
+            inputIDs[central.identifier, default: []].insert(report.id)
+        }
         subscribedCentrals[central.identifier, default: []].insert(characteristic.uuid)
         _trace("subscribe: \(central.identifier) -> \(characteristic.uuid)")
         let boot = identity.boot
@@ -467,17 +520,17 @@ extension HIDPeripheral: @preconcurrency CBPeripheralManagerDelegate {
            let cached = cachedReports[report.id],
            let char = charsByReport[report]
         {
-            _ = updateValue(cached, for: char)
+            _ = peripheral.updateValue(cached, for: char, onSubscribedCentrals: [central])
         } else if characteristic.uuid == GATT.bootMouseInputReport, let bootMouseInputChar,
                   let zero = boot.flatMap({ identity.seedReports[$0.mouse] })
         {
-            _ = updateValue(zero, for: bootMouseInputChar)
+            _ = peripheral.updateValue(zero, for: bootMouseInputChar, onSubscribedCentrals: [central])
         } else if characteristic.uuid == GATT.bootKeyboardInputReport, let bootKeyboardInputChar,
                   let zero = boot.flatMap({ identity.seedReports[$0.keyboard] })
         {
-            _ = updateValue(zero, for: bootKeyboardInputChar)
+            _ = peripheral.updateValue(zero, for: bootKeyboardInputChar, onSubscribedCentrals: [central])
         } else if characteristic.uuid == GATT.batteryLevel, let batteryLevelChar {
-            _ = updateValue(Data([batteryLevel]), for: batteryLevelChar)
+            _ = peripheral.updateValue(Data([batteryLevel]), for: batteryLevelChar, onSubscribedCentrals: [central])
         }
         // CoreBluetooth exposes no central address
         if characteristic.uuid == GATT.report {
@@ -492,10 +545,17 @@ extension HIDPeripheral: @preconcurrency CBPeripheralManagerDelegate {
     ) {
         _trace("unsubscribe: \(central.identifier) <- \(characteristic.uuid)")
         guard var chars = subscribedCentrals[central.identifier] else { return }
+        defer { onChange?() }
+        if let report = report(forCharacteristic: characteristic) {
+            inputIDs[central.identifier]?.remove(report.id)
+            if inputIDs[central.identifier]?.isEmpty == false { return }
+            inputIDs.removeValue(forKey: central.identifier)
+        }
         chars.remove(characteristic.uuid)
         if chars.isEmpty {
             subscribedCentrals.removeValue(forKey: central.identifier)
             centralObjects.removeValue(forKey: central.identifier)
+            suspended.remove(central.identifier)
             inactiveCentrals.remove(central.identifier)
             connectedCentrals.remove(central.identifier)
             serviceChangedArmed = false
@@ -508,6 +568,7 @@ extension HIDPeripheral: @preconcurrency CBPeripheralManagerDelegate {
     public func peripheralManagerIsReady(toUpdateSubscribers peripheral: CBPeripheralManager) {
         isReadyToSendNotification = true
         drainPendingBroadcast()
+        onWritable?()
     }
 
     public func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveRead request: CBATTRequest) {
@@ -569,7 +630,11 @@ extension HIDPeripheral: @preconcurrency CBPeripheralManagerDelegate {
             if let report = report(forCharacteristic: request.characteristic), report.type == .output {
                 profile.output(report.id, value)
             }
-        case GATT.protocolMode, GATT.hidControlPoint:
+        case GATT.hidControlPoint:
+            if value.first == 0 { suspended.insert(request.central.identifier) }
+            if value.first == 1 { suspended.remove(request.central.identifier) }
+            onChange?()
+        case GATT.protocolMode:
             break
         default:
             break
