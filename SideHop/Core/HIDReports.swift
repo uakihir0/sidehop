@@ -93,6 +93,9 @@ enum Keycode: UInt8, Sendable, Equatable, Hashable {
     case capsLock = 0x39
     case f1 = 0x3A, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12
     case printScreen = 0x46
+    case insert = 0x49, home, pageUp, forwardDelete, end, pageDown
+    case keypadEnter = 0x58, keypadComma = 0x85
+    case jisRo = 0x87, jisYen = 0x89, kana = 0x90, eisu = 0x91
     case rightArrow = 0x4F
     case leftArrow = 0x50
     case downArrow = 0x51
