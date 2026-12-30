@@ -1,21 +1,13 @@
 import SwiftUI
 
-/// Shared by the connection guide, settings and menu bar.
+/// Use the installed app icon in the connection guide and settings.
 struct HopMark: View {
     var size: CGFloat = 38
 
     var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-            .fill(LinearGradient(colors: [.cyan, .blue, .indigo], startPoint: .topLeading, endPoint: .bottomTrailing))
-            .overlay {
-                Image(systemName: "macbook.and.iphone")
-                    .font(.system(size: size * 0.49, weight: .semibold))
-                    .foregroundStyle(.white)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
-                    .strokeBorder(.white.opacity(0.22))
-            }
+        Image(nsImage: NSApplication.shared.applicationIconImage)
+            .resizable()
+            .scaledToFit()
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
