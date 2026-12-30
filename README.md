@@ -9,7 +9,7 @@ Macのキーボードとトラックパッドを、Bluetooth LEでiPhoneに切�
 
 ## ローカルビルド
 
-Apple Silicon、macOS 27.2.1、Xcode 27.3、Swift 6.4.4、XcodeGen で確認しました。最低ビルド対象は macOS 14 です。他の OS での動作は未確認です。XcodeGen がない場合は `brew install xcodegen` で導入してください。
+Apple Silicon、macOS 27.2.1、Xcode 27.3、Swift 6.4.4、XcodeGen で確認しました。対応環境は macOS 26 以降、ビルドには Xcode 26 以降が必要です。macOS 26 実機での動作は未確認です。XcodeGen がない場合は `brew install xcodegen` で導入してください。
 
 ```sh
 swift test
