@@ -186,7 +186,9 @@ final class AppModel: NSObject, NSApplicationDelegate, ObservableObject {
             let controller = NSHostingController(rootView: WelcomeView(model: self))
             let window = NSWindow(contentViewController: controller)
             window.title = "SideHop"
-            window.styleMask = [.titled, .closable]
+            window.styleMask = [.titled, .closable, .fullSizeContentView]
+            window.titleVisibility = .hidden
+            window.titlebarAppearsTransparent = true
             window.isReleasedWhenClosed = false
             window.center()
             welcome = window
@@ -224,7 +226,7 @@ final class AppModel: NSObject, NSApplicationDelegate, ObservableObject {
         panel.isOpaque = false
         let label = Label(text, systemImage: remote ? "iphone" : "laptopcomputer")
             .font(.title3.weight(.medium)).lineLimit(2).padding(.horizontal, 24).padding(.vertical, 18)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18))
+            .glassEffect(.regular, in: .capsule)
         let view = NSHostingView(rootView: label)
         panel.contentView = view
         panel.setContentSize(view.fittingSize)

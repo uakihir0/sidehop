@@ -42,74 +42,90 @@ struct MenuContent: View {
 struct WelcomeView: View {
     @ObservedObject var model: AppModel
     var body: some View {
-        ScrollView {
-            guide
-        }.frame(width: 520, height: 556)
-    }
-
-    private var guide: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(spacing: 0) {
             HStack(spacing: 14) {
-                Image(systemName: "macbook.and.iphone").font(.system(size: 38)).foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("SideHop").font(.largeTitle.bold())
+                HopMark(size: 52)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("SideHop").font(.system(size: 27, weight: .bold, design: .rounded))
                     Text("Macのキーボードとトラックパッドを、隣のiPhoneへ。")
+                        .foregroundStyle(.secondary)
                 }
-            }
-            Text("入力は転送中だけ、選択した1台にBluetoothで送ります。インターネットは使わず、入力内容も記録しません。")
-                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Divider()
-            Text("1　Macの入力権限").font(.headline)
-            Permissions(model: model)
-            Text("2　iPhoneを接続").font(.headline)
-            Text("「設定 → アクセシビリティ → タッチ → AssistiveTouch」をオンにし、デバイスまたはBluetooth設定で「SideHop」かMac名を選択します。")
-                .fixedSize(horizontal: false, vertical: true)
-            PairingView(model: model)
-            Divider()
-            Text("3　メモで文字入力とクリックを確認").font(.headline)
-            HStack(spacing: 24) {
-                Label("切り替え   " + model.settings.toggle.label, systemImage: "arrow.left.arrow.right")
-                Label("Macに戻る   " + model.settings.emergency.label, systemImage: "escape")
-            }.font(.body.weight(.medium))
-            HStack {
-                Text("起動時の操作先は常にMacです。").foregroundStyle(.secondary)
                 Spacer()
-                Button("メニューバーへ") { model.finishWelcome() }.buttonStyle(.borderedProminent)
-            }
-        }.padding(24).frame(width: 520)
+                SettingsLink { Image(systemName: "gearshape").frame(width: 24, height: 24) }
+                    .buttonStyle(.glass).buttonBorderShape(.circle)
+                    .help("設定").accessibilityLabel("設定")
+            }.padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 10)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    SettingGroup { Permissions(model: model) }
+                    SettingGroup {
+                        PairingView(model: model)
+                        Text(model.ready
+                             ? "iPhoneでメモを開き、入力先を切り替えて文字入力とクリックを試してください。"
+                             : "iPhoneの「設定 → アクセシビリティ → タッチ」でAssistiveTouchをオンにし、Bluetooth設定で「SideHop」かMac名を選んでください。")
+                            .foregroundStyle(.secondary).font(.callout)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    HStack {
+                        Text("切り替え")
+                        KeyCaps(shortcut: model.settings.toggle)
+                        Spacer()
+                        Text("Macに強制復帰")
+                        KeyCaps(shortcut: model.settings.emergency)
+                    }.padding(.horizontal, 5)
+                    Label("転送先は選択した1台だけです。入力を記録せず、インターネットも使いません。", systemImage: "lock")
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 5)
+                }.padding(.horizontal, 24).padding(.vertical, 10)
+            }.scrollBounceBehavior(.basedOnSize)
+            HStack {
+                Label("起動時はこのMacを操作します", systemImage: "laptopcomputer")
+                    .foregroundStyle(.secondary).font(.callout)
+                Spacer()
+                Button("メニューバーへ") { model.finishWelcome() }
+                    .controlSize(.large).buttonStyle(.glassProminent)
+            }.padding(.horizontal, 24).padding(.bottom, 19).padding(.top, 6)
+        }
+        .frame(width: 554, height: 550)
+        .background { HopBackground() }
     }
 }
 
 struct Permissions: View {
     @ObservedObject var model: AppModel
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            permission("アクセシビリティ", model.accessible, "Accessibility") {
-                _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-            }
-            permission("入力監視", model.monitoring, "ListenEvent") { _ = CGRequestListenEventAccess() }
-            permission("Bluetooth", model.bluetoothAllowed, "Bluetooth") {
-                if CBManager.authorization == .notDetermined { model.ble.scanner.start() }
-            }
-            Text("切り替えキーの検出とMac側の二重入力防止に使います。許可後に再起動が必要な場合があります。")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        permission("アクセシビリティ", "accessibility", .blue, model.accessible, "Accessibility") {
+            _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+        }
+        Divider()
+        permission("入力監視", "keyboard", .indigo, model.monitoring, "ListenEvent") {
+            _ = CGRequestListenEventAccess()
+        }
+        Divider()
+        permission("Bluetooth", "antenna.radiowaves.left.and.right", .teal, model.bluetoothAllowed, "Bluetooth") {
+            if CBManager.authorization == .notDetermined { model.ble.scanner.start() }
+        }
+        if !model.accessible || !model.monitoring || !model.bluetoothAllowed {
+            Text("入力の切り替えと二重入力の防止に必要です。許可が反映されない場合はSideHopを再起動してください。")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
-    private func permission(_ title: String, _ granted: Bool, _ pane: String,
+    private func permission(_ title: String, _ symbol: String, _ color: Color, _ granted: Bool, _ pane: String,
                             request: @escaping () -> Void) -> some View {
         HStack {
-            Label(title, systemImage: granted ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(granted ? Color.green : .primary)
+            SettingLabel(title, symbol, color)
             Spacer()
-            if granted { Text("許可済み").foregroundStyle(.secondary) }
-            else {
+            if granted {
+                Label("許可済み", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green).font(.callout.weight(.medium))
+            } else {
                 Button("許可する…") {
                     request()
                     if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + pane) {
                         NSWorkspace.shared.open(url)
                     }
-                }
+                }.buttonStyle(.glass).accessibilityLabel(title + "を許可")
             }
         }
     }
@@ -122,13 +138,20 @@ struct PairingView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Label(model.status, systemImage: model.ready ? "checkmark.circle.fill" : "antenna.radiowaves.left.and.right")
+                Image(systemName: "iphone")
+                    .font(.system(size: 26, weight: .medium)).foregroundStyle(.secondary)
+                    .frame(width: 30)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.settings.peer == nil ? "iPhone" : model.name).font(.headline).lineLimit(1)
+                    Text(model.status).foregroundStyle(model.ready ? Color.green : .secondary)
+                        .font(.callout).fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer()
                 if model.advertising {
-                    Button("停止") { model.cancelPairing() }
+                    Button("停止") { model.cancelPairing() }.buttonStyle(.glass)
                 } else if !model.ready {
                     Button(model.settings.peer == nil ? "デバイスを追加" : "再接続") { model.startPairing() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.glassProminent)
                 }
             }
             if !model.candidates.isEmpty {
@@ -138,7 +161,7 @@ struct PairingView: View {
                     HStack {
                         Text(id.uuidString).font(.caption.monospaced())
                         Spacer()
-                        Button("登録") { model.register(id) }
+                        Button("登録") { model.register(id) }.buttonStyle(.glassProminent)
                     }
                 }
             }
@@ -155,7 +178,7 @@ private struct ScannerView: View {
     @ObservedObject var scanner: HIDCentral
     @Environment(\.dismiss) private var dismiss
     var body: some View {
-        VStack(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 12) {
             Text("近くのBluetoothデバイス").font(.title2.bold())
             Text("自分のiPhoneを選択してください。入力先の登録は接続後に行います。")
             List(scanner.discovered.filter { $0.isConnectable != false }) { device in
@@ -175,11 +198,11 @@ private struct ScannerView: View {
             }
             if let error = scanner.lastError { Text(error).foregroundStyle(.red) }
             HStack {
-                Button("再検索") { scanner.startScan() }
+                Button("再検索") { scanner.startScan() }.buttonStyle(.glass)
                 Spacer()
-                Button("閉じる") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("閉じる") { dismiss() }.buttonStyle(.glassProminent).keyboardShortcut(.defaultAction)
             }
-        }.frame(width: 450, height: 350).padding()
+        }.frame(width: 450, height: 350).padding(22).background { HopBackground() }
             .onAppear { scanner.startScan() }.onDisappear { scanner.stopScan() }
     }
 }
